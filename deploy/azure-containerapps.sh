@@ -107,11 +107,25 @@ if [ -z "$ready" ]; then
   exit 1
 fi
 
+# 환경 전환 직후처럼 앞선 작업이 남아 있으면 앱을 수정할 수 없다. 그 오류일 때만 다시 시도한다
+retry_busy() {
+  local err
+  for _ in $(seq 40); do
+    err=$("$@" 2>&1) && return 0
+    grep -q OperationInProgress <<<"$err" || break
+    echo "   앞선 작업이 끝나길 기다림"
+    sleep 15
+  done
+  printf '%s\n' "$err" >&2
+  return 1
+}
+
 # app 이름 이미지 ingress 포트 cpu 메모리 [추가 인자...]
 app() {
   local name=$1 image=ghcr.io/$OWNER/$2:$TAG ingress=$3 port=$4 cpu=$5 mem=$6
   shift 6
-  az containerapp create -g $RG -n "$name" --environment $ENV_NAME --image "$image" \
+  echo "   $name"
+  retry_busy az containerapp create -g $RG -n "$name" --environment $ENV_NAME --image "$image" \
     --ingress "$ingress" --target-port "$port" --cpu "$cpu" --memory "$mem" \
     --min-replicas 0 --max-replicas 1 --revision-suffix "r$(date +%s)" "$@" -o none
 }
@@ -121,7 +135,7 @@ echo "== 5/6 앱 배포"
 app weather-backend weathercloth internal 8000 0.25 0.5Gi \
   --secrets "dburl=$(url weather)" \
   --env-vars DATABASE_URL=secretref:dburl DB_QUOTA_GB=32 "FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_WEATHER:-}"
-az containerapp ingress enable -g $RG -n weather-backend --type internal --target-port 8000 --allow-insecure -o none
+retry_busy az containerapp ingress enable -g $RG -n weather-backend --type internal --target-port 8000 --allow-insecure -o none
 app weather-web weathercloth external 8501 0.5 1Gi \
   --command streamlit --args run frontend/app.py \
   --env-vars API_BASE_URL=http://weather-backend STREAMLIT_SERVER_PORT=8501 \
