@@ -38,6 +38,9 @@ with st.sidebar:
                 else:
                     st.error("이미 존재하는 ID이거나 오류가 발생했습니다.")
 
+    # 후원 페이지는 새 탭에서 열린다
+    st.link_button("💛 후원하기", "https://inha20.github.io/support/?from=weather")
+
 # Main Area: Dashboard
 if not user_id:
     st.info("왼쪽에서 로그인하면 추천을 볼 수 있습니다.")
