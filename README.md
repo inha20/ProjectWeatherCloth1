@@ -46,3 +46,22 @@ graph TD
 
 ---
 Designed with professional standards for portfolio excellence.
+
+## 컨테이너·쿠버네티스 배포
+
+### Docker Compose
+```bash
+export POSTGRES_PASSWORD=<영문·숫자 비밀번호>
+docker compose up -d --build
+```
+접속: http://localhost:8501
+
+### Kubernetes (minikube) + Argo CD
+```bash
+kubectl create namespace weathercloth
+kubectl create secret generic weathercloth-secret -n weathercloth --from-literal=POSTGRES_PASSWORD=<영문·숫자 비밀번호>
+kubectl apply -f argocd-application.yaml   # Argo CD 설치 후
+```
+Argo CD 없이 올리려면 `kubectl apply -n weathercloth -f k8s/`.
+
+새 버전 배포: PR 머지 → Actions가 `ghcr.io/inha20/weathercloth:<커밋 해시>` 게시 → `k8s/`의 이미지 태그를 바꾸는 PR 머지 → Argo CD 반영.

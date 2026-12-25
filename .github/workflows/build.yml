@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['k8s/**', '**.md', 'argocd-application.yaml']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  IMAGE: ghcr.io/inha20/weathercloth
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 린트
+        run: |
+          pip install ruff
+          ruff check . --select=E9,F63,F7,F82
+      - name: 단위 테스트
+        run: |
+          pip install -r requirements.txt httpx
+          python -m unittest discover -s tests -v
+
+  deploy-check:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: 이미지 빌드
+        run: docker build -t app:ci .
+      - name: 임시 쿠버네티스 클러스터
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: ci
+      - name: 배포
+        run: |
+          kind load docker-image app:ci --name ci
+          sed -i "s#image: $IMAGE:.*#image: app:ci#" k8s/*.yaml
+          kubectl create secret generic weathercloth-secret --from-literal=POSTGRES_PASSWORD=$(openssl rand -hex 16)
+          kubectl apply -f k8s/
+          for d in $(kubectl get deploy -o name); do kubectl rollout status $d --timeout=240s; done
+      - name: 접속 확인
+        run: |
+          kubectl run smoke --image=app:ci --image-pull-policy=Never --restart=Never --command -- sleep 600
+          kubectl wait --for=condition=Ready pod/smoke --timeout=60s
+          kubectl exec smoke -- python -c "
+          import json, urllib.request as u
+          b='http://backend:8000'
+          u.urlopen(u.Request(b+'/users/', data=json.dumps({'user_id':'ci','name':'ci'}).encode(), headers={'Content-Type':'application/json'}))
+          print(u.urlopen(b+'/recommend/ci').read().decode())
+          print(u.urlopen('http://frontend:8501/_stcore/health').read().decode())
+          "
+          kubectl delete pod smoke --now
+      - name: 실패 원인 확인
+        if: failure()
+        run: |
+          kubectl get pods
+          kubectl describe pods | tail -60
+          for d in $(kubectl get deploy -o name); do echo "== $d"; kubectl logs $d --tail=60; done
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: deploy-check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=sha,prefix=,format=short
+            type=raw,value=latest
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          platforms: linux/amd64,linux/arm64
