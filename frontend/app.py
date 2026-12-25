@@ -1,10 +1,11 @@
+import os
 import streamlit as st
 import requests
 import pandas as pd
 from datetime import datetime
 
 # Backend API Configuration
-API_BASE_URL = "http://localhost:8000"
+API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000")
 
 st.set_page_config(page_title="미세미세 - 스마트 옷차림 추천", layout="wide")
 
@@ -16,15 +17,18 @@ with st.sidebar:
     st.header("👤 사용자 프로필")
     user_id = st.text_input("사용자 ID", value="default_user")
     
-    if st.button("신규 가입"):
+    with st.form("signup"):
         name = st.text_input("이름")
         region = st.selectbox("지역", ["서울", "부산", "인천", "대구", "대전", "광주", "울산", "제주"])
-        if name:
-            resp = requests.post(f"{API_BASE_URL}/users/", json={"user_id": user_id, "name": name, "region": region})
-            if resp.status_code == 200:
-                st.success("회원가입 완료!")
+        if st.form_submit_button("신규 가입"):
+            if not name:
+                st.warning("이름을 입력해 주세요.")
             else:
-                st.error("이미 존재하는 ID이거나 오류가 발생했습니다.")
+                resp = requests.post(f"{API_BASE_URL}/users/", json={"user_id": user_id, "name": name, "region": region})
+                if resp.status_code == 200:
+                    st.success("회원가입 완료!")
+                else:
+                    st.error("이미 존재하는 ID이거나 오류가 발생했습니다.")
 
 # Main Area: Dashboard
 try:

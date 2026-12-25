@@ -1,8 +1,8 @@
-requests
-fastapi
-uvicorn
-sqlalchemy
-pydantic-settings
-streamlit
-psycopg2-binary
-python-dotenv
+requests==2.34.2
+fastapi==0.168.4
+uvicorn==0.58.0
+sqlalchemy==2.1.10
+pydantic-settings==2.16.4
+streamlit==1.69.0
+psycopg2-binary==2.9.13
+python-dotenv==1.2.4
