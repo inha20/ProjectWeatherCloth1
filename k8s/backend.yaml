@@ -22,7 +22,7 @@ spec:
               valueFrom:
                 secretKeyRef: {name: weathercloth-secret, key: POSTGRES_PASSWORD}
             - name: DATABASE_URL
-              value: postgresql://weather:$(POSTGRES_PASSWORD)@db:5432/weather
+              value: postgresql+psycopg2://weather:$(POSTGRES_PASSWORD)@db:5432/weather
           resources:
             requests: {cpu: 100m, memory: 128Mi}
             limits: {cpu: 500m, memory: 256Mi}
