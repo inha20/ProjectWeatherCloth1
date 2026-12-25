@@ -139,9 +139,16 @@ FIREBASE_KEY_EBS=${FIREBASE_KEY_EBS:-$(app_env ebs-web FIREBASE_WEB_API_KEY)}
 
 echo "== 5/6 앱 배포"
 # 옷차림: 백엔드는 내부 전용
+# deploy/set-data-keys.sh 로 넣은 날씨 키는 다시 배포해도 남긴다. 값은 화면에 출력하지 않는다
+secret_value() { az containerapp secret show -g $RG -n "$1" --secret-name "$2" --query value -o tsv 2>/dev/null || true; }
+weather_secrets=("dburl=$(url weather)")
+weather_env=(DATABASE_URL=secretref:dburl DB_QUOTA_GB=32 "FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_WEATHER:-}")
+kma=$(secret_value weather-backend kma-key)
+air=$(secret_value weather-backend airkorea-key)
+if [ -n "$kma" ]; then weather_secrets+=("kma-key=$kma"); weather_env+=(WEATHER_API_KEY=secretref:kma-key); fi
+if [ -n "$air" ]; then weather_secrets+=("airkorea-key=$air"); weather_env+=(DUST_API_KEY=secretref:airkorea-key); fi
 app weather-backend weathercloth internal 8000 0.25 0.5Gi \
-  --secrets "dburl=$(url weather)" \
-  --env-vars DATABASE_URL=secretref:dburl DB_QUOTA_GB=32 "FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_WEATHER:-}"
+  --secrets "${weather_secrets[@]}" --env-vars "${weather_env[@]}"
 retry_busy az containerapp ingress enable -g $RG -n weather-backend --type internal --target-port 8000 --allow-insecure -o none
 app weather-web weathercloth external 8501 0.5 1Gi \
   --command streamlit --args run frontend/app.py \
