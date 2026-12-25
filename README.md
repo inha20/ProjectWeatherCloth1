@@ -6,9 +6,9 @@
 
 ## 🔗 바로 써보기
 
-**https://weather-web.grayrock-7f616f78.koreacentral.azurecontainerapps.io**
+**https://inha20.github.io/ProjectWeatherCloth1/**
 
-이메일로 계정을 만들고 로그인하면 사용할 수 있습니다. 접속이 없으면 서버가 꺼지므로 첫 화면은 느릴 수 있습니다. 학생 크레딧으로 운영해서 예고 없이 중단될 수 있습니다.
+이메일로 계정을 만들고 로그인하면 사용할 수 있습니다. 접속이 없으면 서버가 꺼지므로, 위 주소는 대기 화면에서 서버를 깨운 뒤(보통 30초) 앱으로 넘겨 줍니다. 학생 크레딧으로 운영해서 예고 없이 중단될 수 있습니다.
 
 ## 🌟 주요 특징 (Core Features)
 
@@ -76,7 +76,7 @@ Argo CD 없이 올리려면 `kubectl apply -n weathercloth -f k8s/`.
 새 버전 배포: PR 머지 → Actions가 `ghcr.io/inha20/weathercloth:<커밋 해시>` 게시 → `k8s/`의 이미지 태그를 바꾸는 PR 머지 → Argo CD 반영.
 
 ### Azure Container Apps
-위의 접속 주소는 이 방법으로 배포했습니다. [Azure Cloud Shell](https://shell.azure.com)(Bash)에서 실행합니다.
+위의 앱은 이 방법으로 배포했습니다. [Azure Cloud Shell](https://shell.azure.com)(Bash)에서 실행합니다.
 
 ```bash
 export FIREBASE_PROJECT_WEATHER=<프로젝트 ID> FIREBASE_KEY_WEATHER=<웹 API 키>
