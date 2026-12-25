@@ -4,6 +4,8 @@ import requests
 import pandas as pd
 from datetime import datetime
 
+import firebase_auth
+
 # Backend API Configuration
 API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000")
 
@@ -15,32 +17,42 @@ st.markdown("---")
 # Sidebar: User Profile
 with st.sidebar:
     st.header("👤 사용자 프로필")
-    user_id = st.text_input("사용자 ID", value="default_user")
+    if firebase_auth.API_KEY:
+        user_id, headers = firebase_auth.sidebar_login()
+    else:
+        user_id, headers = st.text_input("사용자 ID", value="default_user"), {}
+    
     
     with st.form("signup"):
         name = st.text_input("이름")
         region = st.selectbox("지역", ["서울", "부산", "인천", "대구", "대전", "광주", "울산", "제주"])
-        if st.form_submit_button("신규 가입"):
-            if not name:
+        if st.form_submit_button("프로필 만들기"):
+            if not user_id:
+                st.warning("먼저 로그인해 주세요.")
+            elif not name:
                 st.warning("이름을 입력해 주세요.")
             else:
-                resp = requests.post(f"{API_BASE_URL}/users/", json={"user_id": user_id, "name": name, "region": region})
+                resp = requests.post(f"{API_BASE_URL}/users/", json={"user_id": user_id, "name": name, "region": region}, headers=headers)
                 if resp.status_code == 200:
                     st.success("회원가입 완료!")
                 else:
                     st.error("이미 존재하는 ID이거나 오류가 발생했습니다.")
 
 # Main Area: Dashboard
+if not user_id:
+    st.info("왼쪽에서 로그인하면 추천을 볼 수 있습니다.")
+    st.stop()
+
 try:
     # 1. Fetch User Data
-    user_resp = requests.get(f"{API_BASE_URL}/users/{user_id}")
+    user_resp = requests.get(f"{API_BASE_URL}/users/{user_id}", headers=headers)
     if user_resp.status_code == 200:
         user_data = user_resp.json()
         st.info(f"선택된 지역: **{user_data['region']}** | 민감도: 추위 {user_data['cold_sensitivity']} / 더위 {user_data['heat_sensitivity']}")
         
         # 2. Fetch Recommendation
         if st.button("🔄 실시간 추천 받기"):
-            rec_resp = requests.get(f"{API_BASE_URL}/recommend/{user_id}")
+            rec_resp = requests.get(f"{API_BASE_URL}/recommend/{user_id}", headers=headers)
             if rec_resp.status_code == 200:
                 data = rec_resp.json()
                 
@@ -86,6 +98,8 @@ try:
                             
             else:
                 st.error("추천 데이터를 가져오지 못했습니다.")
+    elif user_resp.status_code == 503:
+        st.error(user_resp.json().get("detail", "접속이 차단되었습니다."))
     else:
         st.warning("사용자 ID를 확인하거나 먼저 회원가입을 진행해 주세요.")
 

@@ -17,6 +17,9 @@ spec:
           image: ghcr.io/inha20/weathercloth:a7f7f0c
           ports:
             - containerPort: 8000
+          envFrom:
+            - secretRef: {name: oracle-secret, optional: true}
+            - configMapRef: {name: firebase-config, optional: true}
           env:
             - name: POSTGRES_PASSWORD
               valueFrom:

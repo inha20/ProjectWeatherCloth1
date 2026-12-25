@@ -68,3 +68,36 @@ kubectl apply -f argocd-application.yaml   # Argo CD 설치 후
 Argo CD 없이 올리려면 `kubectl apply -n weathercloth -f k8s/`.
 
 새 버전 배포: PR 머지 → Actions가 `ghcr.io/inha20/weathercloth:<커밋 해시>` 게시 → `k8s/`의 이미지 태그를 바꾸는 PR 머지 → Argo CD 반영.
+
+## 오라클 DB · Firebase 로그인 (선택)
+
+설정하지 않으면 위의 방식 그대로 동작합니다. **아래 값은 저장소에 커밋하지 마세요.**
+
+### 오라클 Autonomous Database
+콘솔에서 DB를 만들고 앱 전용 사용자를 만든 뒤(`ADMIN` 계정은 쓰지 않기), TLS 접속 문자열을 사용합니다.
+
+```bash
+kubectl create secret generic oracle-secret -n weathercloth \
+  --from-literal=ORACLE_DSN='<TLS 접속 문자열>' \
+  --from-literal=ORACLE_USER='<사용자>' \
+  --from-literal=ORACLE_PASSWORD='<비밀번호>'
+```
+지갑(mTLS)을 쓰려면 지갑 폴더를 마운트하고 `ORACLE_WALLET_DIR`, `ORACLE_WALLET_PASSWORD`를 추가합니다.
+
+### 용량 차단
+앱 사용자의 테이블·인덱스 사용량이 `DB_QUOTA_GB`(기본 20)의 `DB_BLOCK_PERCENT`(기본 90)% 이상이면 503으로 접속을 막습니다.
+- 60초마다 확인하며, 상태 확인 주소는 막지 않습니다.
+- DB 전체가 아니라 이 사용자의 사용량입니다. 두 앱이 DB 하나를 나눠 쓰면 한도를 나눠 설정하세요.
+- 요금을 막는 기능은 아닙니다.
+
+### Firebase 로그인
+Firebase 콘솔에서 Authentication의 **이메일/비밀번호**를 켠 뒤 설정합니다.
+
+```bash
+kubectl create configmap firebase-config -n weathercloth \
+  --from-literal=FIREBASE_PROJECT_ID='<프로젝트 ID>' \
+  --from-literal=FIREBASE_WEB_API_KEY='<웹 API 키>'
+```
+외부에 공개할 때는 HTTPS를 먼저 적용하세요.
+
+설정을 바꾼 뒤에는 `kubectl rollout restart deploy -n weathercloth`를 실행합니다.
