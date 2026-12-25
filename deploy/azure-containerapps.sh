@@ -5,6 +5,7 @@
 # 선택: FIREBASE_PROJECT_WEATHER, FIREBASE_KEY_WEATHER, FIREBASE_PROJECT_EBS, FIREBASE_KEY_EBS
 # 선택: PG_LOCS="malaysiawest ..." 로 DB를 만들어 볼 지역 순서를 바꿀 수 있다.
 set -euo pipefail
+export AZURE_CORE_ONLY_SHOW_ERRORS=true  # az의 안내용 WARNING은 숨기고 오류만 보여준다
 
 RG=devops-rg
 LOC=koreacentral
@@ -82,13 +83,29 @@ done
 url() { echo "postgresql+psycopg2://appadmin:$PGPASS@$PG.postgres.database.azure.com:5432/$1?sslmode=require"; }
 
 echo "== 4/6 Container Apps 환경"
-az containerapp env show -g $RG -n $ENV_NAME -o none 2>/dev/null ||
-  az containerapp env create -g $RG -n $ENV_NAME -l $LOC --logs-destination none -o none
+env_get() { az containerapp env show -g $RG -n $ENV_NAME --query "properties.$1" -o tsv; }
+# 모드를 지정하지 않으면 Express 환경이 만들어질 수 있는데, Express는 앱끼리의 http 연결을 지원하지 않는다
+if az containerapp env show -g $RG -n $ENV_NAME -o none 2>/dev/null; then
+  if [ "$(env_get environmentMode)" = Express ]; then
+    echo "   Express 환경을 일반 환경으로 전환"
+    az containerapp env update -g $RG -n $ENV_NAME --environment-mode WorkloadProfiles -o none
+  fi
+else
+  az containerapp env create -g $RG -n $ENV_NAME -l $LOC --environment-mode WorkloadProfiles --logs-destination none -o none
+fi
+ready=
 for _ in $(seq 80); do
-  [ "$(az containerapp env show -g $RG -n $ENV_NAME --query properties.provisioningState -o tsv)" = Succeeded ] && break
+  if [ "$(env_get provisioningState)" = Succeeded ] && [ "$(env_get environmentMode)" = WorkloadProfiles ]; then
+    ready=1
+    break
+  fi
   echo "   환경이 준비될 때까지 기다림"
   sleep 15
 done
+if [ -z "$ready" ]; then
+  echo "Container Apps 환경이 준비되지 않았습니다. 잠시 뒤 다시 실행해 주세요." >&2
+  exit 1
+fi
 
 # app 이름 이미지 ingress 포트 cpu 메모리 [추가 인자...]
 app() {
