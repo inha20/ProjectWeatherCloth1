@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# 세 앱을 Azure Container Apps에 배포한다. Azure Cloud Shell(Bash)에서 실행.
+# 접속이 없으면 컨테이너가 0개로 줄어든다. 다시 실행하면 같은 자원을 갱신한다.
+# DB 비밀번호와 JWT 키는 실행할 때 새로 만들며 화면에 출력하지 않는다.
+# 선택: FIREBASE_PROJECT_WEATHER, FIREBASE_KEY_WEATHER, FIREBASE_PROJECT_EBS, FIREBASE_KEY_EBS
+set -euo pipefail
+
+RG=devops-rg
+LOC=koreacentral
+ENV_NAME=devops-env
+TAG=${TAG:-latest}
+OWNER=inha20
+SUB=$(az account show --query id -o tsv)
+PG=devops-pg-$(printf '%s' "$SUB" | sha256sum | cut -c1-8)
+
+echo "== 1/6 이미지 공개 여부 확인"
+for img in weathercloth ebsmathvideo expressionreport; do
+  token=$(curl -fsS "https://ghcr.io/token?scope=repository:$OWNER/$img:pull" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p' || true)
+  if ! curl -fsS -o /dev/null -H "Authorization: Bearer $token" \
+      -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json" \
+      "https://ghcr.io/v2/$OWNER/$img/manifests/$TAG"; then
+    echo "ghcr.io/$OWNER/$img:$TAG 를 받을 수 없습니다. GitHub의 Packages에서 $img 를 Public으로 바꿔 주세요." >&2
+    exit 1
+  fi
+done
+
+echo "== 2/6 리소스 공급자와 확장 준비"
+az extension add --name containerapp --upgrade --only-show-errors
+for p in Microsoft.App Microsoft.DBforPostgreSQL; do az provider register -n "$p" --wait; done
+az group create -n $RG -l $LOC -o none
+
+echo "== 3/6 PostgreSQL (B1ms, 32GB, 몇 분 걸림)"
+PGPASS="Pg1$(openssl rand -hex 16)"
+if az postgres flexible-server show -g $RG -n "$PG" -o none 2>/dev/null; then
+  az postgres flexible-server update -g $RG -n "$PG" --admin-password "$PGPASS" -o none
+else
+  az postgres flexible-server create -g $RG -n "$PG" -l $LOC --version 16 \
+    --tier Burstable --sku-name Standard_B1ms --storage-size 32 --storage-auto-grow Disabled \
+    --admin-user appadmin --admin-password "$PGPASS" --public-access 0.0.0.0 --yes -o none
+fi
+for db in weather ebsmath; do
+  az postgres flexible-server db create -g $RG -s "$PG" -d "$db" -o none
+done
+url() { echo "postgresql+psycopg2://appadmin:$PGPASS@$PG.postgres.database.azure.com:5432/$1?sslmode=require"; }
+
+echo "== 4/6 Container Apps 환경"
+az containerapp env show -g $RG -n $ENV_NAME -o none 2>/dev/null ||
+  az containerapp env create -g $RG -n $ENV_NAME -l $LOC --logs-destination none -o none
+
+# app 이름 이미지 ingress 포트 cpu 메모리 [추가 인자...]
+app() {
+  local name=$1 image=ghcr.io/$OWNER/$2:$TAG ingress=$3 port=$4 cpu=$5 mem=$6
+  shift 6
+  az containerapp create -g $RG -n "$name" --environment $ENV_NAME --image "$image" \
+    --ingress "$ingress" --target-port "$port" --cpu "$cpu" --memory "$mem" \
+    --min-replicas 0 --max-replicas 1 --revision-suffix "r$(date +%s)" "$@" -o none
+}
+
+echo "== 5/6 앱 배포"
+# 옷차림: 백엔드는 내부 전용
+app weather-backend weathercloth internal 8000 0.25 0.5Gi \
+  --secrets "dburl=$(url weather)" \
+  --env-vars DATABASE_URL=secretref:dburl DB_QUOTA_GB=32 "FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_WEATHER:-}"
+az containerapp ingress enable -g $RG -n weather-backend --type internal --target-port 8000 --allow-insecure -o none
+app weather-web weathercloth external 8501 0.5 1Gi \
+  --command streamlit --args run frontend/app.py \
+  --env-vars API_BASE_URL=http://weather-backend STREAMLIT_SERVER_PORT=8501 \
+  STREAMLIT_SERVER_ADDRESS=0.0.0.0 STREAMLIT_SERVER_HEADLESS=true "FIREBASE_WEB_API_KEY=${FIREBASE_KEY_WEATHER:-}"
+# 수학 영상
+app ebs-web ebsmathvideo external 8000 0.5 1Gi \
+  --secrets "dburl=$(url ebsmath)" "jwt=$(openssl rand -hex 32)" \
+  --env-vars DATABASE_URL=secretref:dburl JWT_SECRET_KEY=secretref:jwt DEBUG=false DB_QUOTA_GB=32 \
+  "FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_EBS:-}" "FIREBASE_WEB_API_KEY=${FIREBASE_KEY_EBS:-}"
+# 표현 분석
+app expression-web expressionreport external 8501 0.5 1Gi
+
+echo "== 6/6 주소"
+for name in weather-web ebs-web expression-web; do
+  echo "https://$(az containerapp show -g $RG -n $name --query properties.configuration.ingress.fqdn -o tsv)"
+done
