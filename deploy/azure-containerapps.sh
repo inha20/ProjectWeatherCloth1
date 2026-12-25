@@ -26,26 +26,46 @@ done
 
 echo "== 2/6 리소스 공급자와 확장 준비"
 az extension add --name containerapp --upgrade --only-show-errors
-for p in Microsoft.App Microsoft.DBforPostgreSQL; do az provider register -n "$p" --wait; done
+for p in Microsoft.App Microsoft.DBforPostgreSQL; do
+  echo "   $p 등록 중 (몇 분 동안 멈춘 것처럼 보일 수 있음)"
+  az provider register -n "$p" --wait
+done
 az group create -n $RG -l $LOC -o none
 
 echo "== 3/6 PostgreSQL (B1ms, 32GB, 몇 분 걸림)"
 PGPASS="Pg1$(openssl rand -hex 16)"
-if az postgres flexible-server show -g $RG -n "$PG" -o none 2>/dev/null; then
+pg_state() { az postgres flexible-server show -g $RG -n "$PG" --query state -o tsv 2>/dev/null; }
+if state=$(pg_state); then
+  # 앞선 실행이 중간에 끊겼으면 서버가 아직 만들어지는 중일 수 있다
+  if [ "$state" = Stopped ]; then az postgres flexible-server start -g $RG -n "$PG" -o none; fi
+  for _ in $(seq 80); do
+    state=$(pg_state) || state=unknown
+    [ "$state" = Ready ] && break
+    echo "   서버 상태: $state (Ready가 될 때까지 기다림)"
+    sleep 15
+  done
   az postgres flexible-server update -g $RG -n "$PG" --admin-password "$PGPASS" -o none
 else
   az postgres flexible-server create -g $RG -n "$PG" -l $LOC --version 16 \
     --tier Burstable --sku-name Standard_B1ms --storage-size 32 --storage-auto-grow Disabled \
     --admin-user appadmin --admin-password "$PGPASS" --public-access 0.0.0.0 --yes -o none
 fi
+# 생성 도중 끊기면 방화벽 규칙이 빠질 수 있어 항상 만든다. 0.0.0.0은 Azure 안에서 오는 연결만 허용한다.
+az postgres flexible-server firewall-rule create -g $RG --server-name "$PG" --name allow-azure \
+  --start-ip-address 0.0.0.0 --end-ip-address 0.0.0.0 -o none
 for db in weather ebsmath; do
-  az postgres flexible-server db create -g $RG -s "$PG" -d "$db" -o none
+  az postgres flexible-server db create -g $RG --server-name "$PG" --name "$db" -o none
 done
 url() { echo "postgresql+psycopg2://appadmin:$PGPASS@$PG.postgres.database.azure.com:5432/$1?sslmode=require"; }
 
 echo "== 4/6 Container Apps 환경"
 az containerapp env show -g $RG -n $ENV_NAME -o none 2>/dev/null ||
   az containerapp env create -g $RG -n $ENV_NAME -l $LOC --logs-destination none -o none
+for _ in $(seq 80); do
+  [ "$(az containerapp env show -g $RG -n $ENV_NAME --query properties.provisioningState -o tsv)" = Succeeded ] && break
+  echo "   환경이 준비될 때까지 기다림"
+  sleep 15
+done
 
 # app 이름 이미지 ingress 포트 cpu 메모리 [추가 인자...]
 app() {
