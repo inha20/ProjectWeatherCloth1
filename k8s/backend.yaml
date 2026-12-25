@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: app
-          image: ghcr.io/inha20/weathercloth:latest
+          image: ghcr.io/inha20/weathercloth:a7f7f0c
           ports:
             - containerPort: 8000
           env:
