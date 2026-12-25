@@ -4,6 +4,12 @@
 
 ![App Preview](https://via.placeholder.com/1200x600/0d1117/e6edf3?text=Weather+Cloth+v2.0+Dashboard+Preview)
 
+## 🔗 바로 써보기
+
+**https://weather-web.grayrock-7f616f78.koreacentral.azurecontainerapps.io**
+
+이메일로 계정을 만들고 로그인하면 사용할 수 있습니다. 접속이 없으면 서버가 꺼지므로 첫 화면은 느릴 수 있습니다. 학생 크레딧으로 운영해서 예고 없이 중단될 수 있습니다.
+
 ## 🌟 주요 특징 (Core Features)
 
 - **전문적인 Client-Server 아키텍처**: FastAPI 백엔드와 Streamlit 프론트엔드를 분리하여 실제 서비스 환경을 구현했습니다.
@@ -68,6 +74,20 @@ kubectl apply -f argocd-application.yaml   # Argo CD 설치 후
 Argo CD 없이 올리려면 `kubectl apply -n weathercloth -f k8s/`.
 
 새 버전 배포: PR 머지 → Actions가 `ghcr.io/inha20/weathercloth:<커밋 해시>` 게시 → `k8s/`의 이미지 태그를 바꾸는 PR 머지 → Argo CD 반영.
+
+### Azure Container Apps
+위의 접속 주소는 이 방법으로 배포했습니다. [Azure Cloud Shell](https://shell.azure.com)(Bash)에서 실행합니다.
+
+```bash
+export FIREBASE_PROJECT_WEATHER=<프로젝트 ID> FIREBASE_KEY_WEATHER=<웹 API 키>
+export FIREBASE_PROJECT_EBS=<프로젝트 ID> FIREBASE_KEY_EBS=<웹 API 키>
+curl -fsSL https://raw.githubusercontent.com/inha20/ProjectWeatherCloth1/main/deploy/azure-containerapps.sh -o deploy.sh
+bash deploy.sh
+```
+- [ProjectEbsMathVideo](https://github.com/inha20/ProjectEbsMathVideo), [ProjectExpressionReport](https://github.com/inha20/ProjectExpressionReport)까지 세 앱을 함께 배포합니다.
+- 다시 실행하면 같은 자원을 갱신합니다. `FIREBASE_*`를 생략하면 기존 설정을 유지합니다.
+- 앱은 접속이 없으면 0개로 줄어들고, PostgreSQL(B1ms)은 계속 켜져 있습니다.
+- 그만 쓸 때는 `az group delete -n devops-rg`로 지웁니다. **DB 데이터까지 모두 삭제됩니다.**
 
 ## 오라클 DB · Firebase 로그인 (선택)
 

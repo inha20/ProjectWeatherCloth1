@@ -130,6 +130,13 @@ app() {
     --min-replicas 0 --max-replicas 1 --revision-suffix "r$(date +%s)" "$@" -o none
 }
 
+# FIREBASE_* 변수 없이 다시 실행해도 지금 앱의 설정을 유지한다. 빈 값으로 덮으면 로그인이 꺼진다
+app_env() { az containerapp show -g $RG -n "$1" --query "properties.template.containers[0].env[?name=='$2'].value | [0]" -o tsv 2>/dev/null || true; }
+FIREBASE_PROJECT_WEATHER=${FIREBASE_PROJECT_WEATHER:-$(app_env weather-backend FIREBASE_PROJECT_ID)}
+FIREBASE_KEY_WEATHER=${FIREBASE_KEY_WEATHER:-$(app_env weather-web FIREBASE_WEB_API_KEY)}
+FIREBASE_PROJECT_EBS=${FIREBASE_PROJECT_EBS:-$(app_env ebs-web FIREBASE_PROJECT_ID)}
+FIREBASE_KEY_EBS=${FIREBASE_KEY_EBS:-$(app_env ebs-web FIREBASE_WEB_API_KEY)}
+
 echo "== 5/6 앱 배포"
 # 옷차림: 백엔드는 내부 전용
 app weather-backend weathercloth internal 8000 0.25 0.5Gi \
