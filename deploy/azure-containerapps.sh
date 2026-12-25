@@ -3,6 +3,7 @@
 # 접속이 없으면 컨테이너가 0개로 줄어든다. 다시 실행하면 같은 자원을 갱신한다.
 # DB 비밀번호와 JWT 키는 실행할 때 새로 만들며 화면에 출력하지 않는다.
 # 선택: FIREBASE_PROJECT_WEATHER, FIREBASE_KEY_WEATHER, FIREBASE_PROJECT_EBS, FIREBASE_KEY_EBS
+# 선택: PG_LOCS="malaysiawest ..." 로 DB를 만들어 볼 지역 순서를 바꿀 수 있다.
 set -euo pipefail
 
 RG=devops-rg
@@ -11,7 +12,7 @@ ENV_NAME=devops-env
 TAG=${TAG:-latest}
 OWNER=inha20
 SUB=$(az account show --query id -o tsv)
-PG=devops-pg-$(printf '%s' "$SUB" | sha256sum | cut -c1-8)
+PG_PREFIX=devops-pg-$(printf '%s' "$SUB" | sha256sum | cut -c1-8)
 
 echo "== 1/6 이미지 공개 여부 확인"
 for img in weathercloth ebsmathvideo expressionreport; do
@@ -35,8 +36,11 @@ az group create -n $RG -l $LOC -o none
 echo "== 3/6 PostgreSQL (B1ms, 32GB, 몇 분 걸림)"
 PGPASS="Pg1$(openssl rand -hex 16)"
 pg_state() { az postgres flexible-server show -g $RG -n "$PG" --query state -o tsv 2>/dev/null; }
-if state=$(pg_state); then
+# 삭제 중이 아닌 서버가 이미 있으면 그대로 쓴다
+PG=$(az postgres flexible-server list -g $RG --query "[?state!='Dropping'].name | [0]" -o tsv)
+if [ -n "$PG" ]; then
   # 앞선 실행이 중간에 끊겼으면 서버가 아직 만들어지는 중일 수 있다
+  state=$(pg_state) || state=unknown
   if [ "$state" = Stopped ]; then az postgres flexible-server start -g $RG -n "$PG" -o none; fi
   for _ in $(seq 80); do
     state=$(pg_state) || state=unknown
@@ -46,10 +50,29 @@ if state=$(pg_state); then
   done
   az postgres flexible-server update -g $RG -n "$PG" --admin-password "$PGPASS" -o none
 else
-  az postgres flexible-server create -g $RG -n "$PG" -l $LOC --version 16 \
-    --tier Burstable --sku-name Standard_B1ms --storage-size 32 --storage-auto-grow Disabled \
-    --admin-user appadmin --admin-password "$PGPASS" --public-access 0.0.0.0 --yes -o none
+  # 구독과 지역에 따라 B1ms를 만들 수 없는 곳이 있어, 차례로 시도한다
+  for loc in ${PG_LOCS:-koreacentral malaysiawest indonesiacentral indiasouthcentral uaenorth}; do
+    PG=$PG_PREFIX-$loc
+    echo "   $loc 에 생성 시도"
+    if err=$(az postgres flexible-server create -g $RG -n "$PG" -l "$loc" --version 16 \
+      --tier Burstable --sku-name Standard_B1ms --storage-size 32 --storage-auto-grow Disabled \
+      --admin-user appadmin --admin-password "$PGPASS" --public-access 0.0.0.0 --yes -o none 2>&1); then
+      break
+    fi
+    PG=
+    # 지역 제한이 아닌 오류면 다른 지역을 시도하지 않고 멈춘다
+    if ! grep -qE 'SkuNotAvailable|LocationIsOfferRestricted|not supported in this region|restricted' <<<"$err"; then
+      printf '%s\n' "$err" >&2
+      exit 1
+    fi
+    echo "   $loc 에서는 만들 수 없음"
+  done
+  if [ -z "$PG" ]; then
+    echo "시도한 모든 지역에서 DB를 만들 수 없습니다: $err" >&2
+    exit 1
+  fi
 fi
+echo "   DB 서버: $PG"
 # 생성 도중 끊기면 방화벽 규칙이 빠질 수 있어 항상 만든다. 0.0.0.0은 Azure 안에서 오는 연결만 허용한다.
 az postgres flexible-server firewall-rule create -g $RG --server-name "$PG" --name allow-azure \
   --start-ip-address 0.0.0.0 --end-ip-address 0.0.0.0 -o none
