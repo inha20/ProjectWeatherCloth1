@@ -34,6 +34,8 @@ def make_engine(url: str, **kwargs):
     dsn = os.getenv("ORACLE_DSN")
     if not dsn:
         connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
+        if not url.startswith("sqlite"):
+            kwargs.setdefault("pool_pre_ping", True)  # 유휴 연결이 끊겨도 다시 연결
         return create_engine(url, connect_args=connect_args, **kwargs)
     args = {"user": os.environ["ORACLE_USER"], "password": os.environ["ORACLE_PASSWORD"], "dsn": dsn}
     wallet = os.getenv("ORACLE_WALLET_DIR")
@@ -47,7 +49,15 @@ def make_engine(url: str, **kwargs):
 
 # ── 용량 차단 ─────────────────────────────────────────
 class QuotaGuard:
-    """이 스키마의 사용량이 한도의 일정 비율 이상이면 blocked()가 True."""
+    """DB 사용량이 한도의 일정 비율 이상이면 blocked()가 True.
+
+    오라클은 접속한 사용자의 테이블·인덱스, PostgreSQL은 데이터베이스 전체 크기를 센다.
+    """
+
+    QUERIES = {
+        "oracle": "SELECT COALESCE(SUM(bytes), 0) FROM user_segments",
+        "postgresql": "SELECT pg_database_size(current_database())",
+    }
 
     def __init__(self, engine, interval: float = 60):
         self.engine = engine
@@ -60,10 +70,10 @@ class QuotaGuard:
 
     def used_bytes(self) -> int:
         with self.engine.connect() as conn:
-            return int(conn.execute(text("SELECT COALESCE(SUM(bytes), 0) FROM user_segments")).scalar())
+            return int(conn.execute(text(self.QUERIES[self.engine.dialect.name])).scalar())
 
     def blocked(self) -> bool:
-        if self.engine.dialect.name != "oracle":
+        if self.engine.dialect.name not in self.QUERIES:
             return False
         with self._lock:
             if time.monotonic() >= self._next:
