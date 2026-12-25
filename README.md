@@ -57,6 +57,9 @@ docker compose up -d --build
 접속: http://localhost:8501
 
 ### Kubernetes (minikube) + Argo CD
+> **이미지 공개 설정:** ghcr.io에 처음 게시한 패키지는 기본이 비공개라서 그대로 두면 Pod가 `ImagePullBackOff`가 됩니다.
+> GitHub 프로필 → Packages → `weathercloth` → Package settings → Change visibility → **Public** 으로 바꾼 뒤 배포하세요.
+
 ```bash
 kubectl create namespace weathercloth
 kubectl create secret generic weathercloth-secret -n weathercloth --from-literal=POSTGRES_PASSWORD=<영문·숫자 비밀번호>
