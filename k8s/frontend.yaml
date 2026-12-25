@@ -18,6 +18,8 @@ spec:
           command: ["streamlit", "run", "frontend/app.py", "--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true"]
           ports:
             - containerPort: 8501
+          envFrom:
+            - configMapRef: {name: firebase-config, optional: true}
           env:
             - {name: API_BASE_URL, value: "http://backend:8000"}
           resources:

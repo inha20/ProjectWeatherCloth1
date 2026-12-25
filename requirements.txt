@@ -6,3 +6,5 @@ pydantic-settings==2.16.4
 streamlit==1.69.0
 psycopg2-binary==2.9.13
 python-dotenv==1.2.4
+oracledb==26.2.0
+google-auth==2.63.7

@@ -1,12 +1,12 @@
-from sqlalchemy import create_engine, Column, String, Integer, Float, DateTime, ForeignKey, Date
+from sqlalchemy import Column, String, Integer, Float, DateTime, ForeignKey, Date, Identity
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from datetime import datetime
+from .cloud import QuotaGuard, make_engine
 from .config import settings
 
-engine = create_engine(
-    settings.DATABASE_URL, connect_args={"check_same_thread": False} if "sqlite" in settings.DATABASE_URL else {}
-)
+engine = make_engine(settings.DATABASE_URL)
+quota_guard = QuotaGuard(engine)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
@@ -14,7 +14,7 @@ Base = declarative_base()
 class UserModel(Base):
     __tablename__ = "users"
     
-    user_id = Column(String(50), primary_key=True, index=True)
+    user_id = Column(String(50), primary_key=True)
     name = Column(String(100), nullable=False)
     region = Column(String(50), default="서울")
     cold_sensitivity = Column(Integer, default=3)
@@ -25,7 +25,7 @@ class UserModel(Base):
 class ClothingLogModel(Base):
     __tablename__ = "clothing_logs"
     
-    log_id = Column(Integer, primary_key=True, index=True)
+    log_id = Column(Integer, Identity(), primary_key=True)
     user_id = Column(String(50), ForeignKey("users.user_id"))
     date = Column(Date, nullable=False)
     outer_wear = Column(String(100))

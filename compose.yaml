@@ -16,6 +16,10 @@ services:
     image: weathercloth:local
     environment:
       DATABASE_URL: postgresql+psycopg2://weather:${POSTGRES_PASSWORD}@db:5432/weather
+      ORACLE_DSN: ${ORACLE_DSN:-}
+      ORACLE_USER: ${ORACLE_USER:-}
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:-}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
     depends_on:
       db: {condition: service_healthy}
     healthcheck:
@@ -28,6 +32,7 @@ services:
     command: ["streamlit", "run", "frontend/app.py", "--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true"]
     environment:
       API_BASE_URL: http://backend:8000
+      FIREBASE_WEB_API_KEY: ${FIREBASE_WEB_API_KEY:-}
     ports: ["8501:8501"]
     depends_on:
       backend: {condition: service_healthy}

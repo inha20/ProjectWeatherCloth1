@@ -66,9 +66,37 @@ jobs:
           kubectl describe pods | tail -60
           for d in $(kubectl get deploy -o name); do echo "== $d"; kubectl logs $d --tail=60; done
 
+  oracle-test:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      oracle:
+        image: gvenzl/oracle-free:slim-faststart
+        env:
+          ORACLE_RANDOM_PASSWORD: "yes"
+          APP_USER: app
+          APP_USER_PASSWORD: ci-only-password
+        ports: ['1521:1521']
+        options: >-
+          --health-cmd healthcheck.sh --health-interval 10s --health-retries 30
+    env:
+      ORACLE_DSN: localhost:1521/FREEPDB1
+      ORACLE_USER: app
+      ORACLE_PASSWORD: ci-only-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 실제 오라클 DB에서 테스트
+        run: |
+          pip install -r requirements.txt httpx
+          python -m unittest discover -s tests -v
+
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: deploy-check
+    needs: [deploy-check, oracle-test]
     runs-on: ubuntu-latest
     permissions:
       contents: read

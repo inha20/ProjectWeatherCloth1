@@ -22,6 +22,11 @@ class ApiTest(unittest.TestCase):
                 self.assertEqual(res.status_code, 200)
                 self.assertIn("top", res.json()["recommendation"])
 
+    def test_empty_name_rejected(self):
+        with TestClient(app) as client:
+            res = client.post("/users/", json={"user_id": "empty", "name": ""})
+            self.assertEqual(res.status_code, 422)
+
     def test_unknown_user(self):
         with TestClient(app) as client:
             self.assertEqual(client.get("/users/none").status_code, 404)
