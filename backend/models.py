@@ -3,9 +3,9 @@ from pydantic import BaseModel, Field
 from datetime import datetime
 
 class UserBase(BaseModel):
-    user_id: str = Field(..., max_length=50)
-    name: str = Field(..., max_length=100)
-    region: str = Field("서울", max_length=50)
+    user_id: str = Field(..., min_length=1, max_length=50)
+    name: str = Field(..., min_length=1, max_length=100)
+    region: str = Field("서울", min_length=1, max_length=50)
     cold_sensitivity: int = 3
     heat_sensitivity: int = 3
 
