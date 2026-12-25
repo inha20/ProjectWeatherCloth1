@@ -10,6 +10,19 @@
 
 이메일로 계정을 만들고 로그인하면 사용할 수 있습니다. 접속이 없으면 서버가 꺼지므로, 위 주소는 대기 화면에서 서버를 깨운 뒤(보통 30초) 앱으로 넘겨 줍니다. 학생 크레딧으로 운영해서 예고 없이 중단될 수 있습니다.
 
+## 🌦️ 실제 날씨·미세먼지 연결
+
+인증키를 넣으면 기상청의 실황·단기예보와 에어코리아의 시도별 측정값을 보여 줍니다. 키가 없거나 호출이 실패하면 임의의 숫자를 만들고, 화면에 **시연값**이라고 표시합니다.
+
+1. [공공데이터포털](https://www.data.go.kr)에서 두 API의 '활용신청'을 합니다.
+   - [기상청_단기예보 조회서비스](https://www.data.go.kr/data/15084084/openapi.do)
+   - [한국환경공단_에어코리아_대기오염정보](https://www.data.go.kr/data/15073861/openapi.do)
+2. Azure에 배포한 앱에는 Azure Cloud Shell(Bash)에서 아래를 실행해 키를 등록합니다. 입력한 키는 화면에 보이지 않고 저장소에 남지 않습니다.
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/inha20/ProjectWeatherCloth1/main/deploy/set-data-keys.sh -o set-keys.sh && bash set-keys.sh
+   ```
+3. 내 컴퓨터에서 실행할 때는 `.env` 파일에 `WEATHER_API_KEY`, `DUST_API_KEY`를 적습니다. `.env`는 커밋하지 않습니다.
+
 ## 🌟 주요 특징 (Core Features)
 
 - **전문적인 Client-Server 아키텍처**: FastAPI 백엔드와 Streamlit 프론트엔드를 분리하여 실제 서비스 환경을 구현했습니다.

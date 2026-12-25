@@ -5,7 +5,7 @@ from starlette.concurrency import run_in_threadpool
 from datetime import datetime
 from .cloud import BLOCKED_MESSAGE, firebase_project, verify_firebase_token
 from .database import get_db, init_db, quota_guard, UserModel, ClothingLogModel
-from .models import User, UserCreate, FullReport, WeatherInfo, DustInfo, RecommendationResult
+from .models import User, UserCreate, UserUpdate, FullReport, WeatherInfo, DustInfo, RecommendationResult
 from .services.weather_service import WeatherService
 from .services.recommendation_service import RecommendationService
 
@@ -63,6 +63,18 @@ def get_user(user_id: str, db: Session = Depends(get_db), uid: str = Depends(cur
         raise HTTPException(status_code=404, detail="User not found")
     return user
 
+@app.put("/users/{user_id}", response_model=User)
+def update_user(user_id: str, profile: UserUpdate, db: Session = Depends(get_db), uid: str = Depends(current_uid)):
+    check_owner(user_id, uid)
+    user = db.query(UserModel).filter(UserModel.user_id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    for field, value in profile.dict().items():
+        setattr(user, field, value)
+    db.commit()
+    db.refresh(user)
+    return user
+
 @app.get("/recommend/{user_id}", response_model=FullReport)
 def get_recommendation(user_id: str, db: Session = Depends(get_db), uid: str = Depends(current_uid)):
     check_owner(user_id, uid)
@@ -73,13 +85,13 @@ def get_recommendation(user_id: str, db: Session = Depends(get_db), uid: str = D
     weather = WeatherService.get_weather(user.region)
     dust = WeatherService.get_dust(user.region)
     
-    # Simple score adjustments based on health/sensitivity
-    # In a full impl, we'd fetch health data too.
     recommendation = RecommendationService.get_recommendation(
         temp=weather["feels_like"],
         humidity=weather["humidity"],
-        rain=weather["rain_prob"],
-        sensitivity=user.cold_sensitivity
+        rain=100 if weather.get("raining") else weather["rain_prob"],
+        sensitivity=user.cold_sensitivity,
+        heat_sensitivity=user.heat_sensitivity,
+        dust_status=dust["status"],
     )
     
     return FullReport(

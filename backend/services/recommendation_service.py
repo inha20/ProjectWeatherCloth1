@@ -26,14 +26,18 @@ class RecommendationService:
     }
 
     @staticmethod
-    def get_recommendation(temp: float, humidity: int, rain: int, sensitivity: int = 3) -> RecommendationResult:
+    def get_recommendation(temp: float, humidity: int, rain: int, sensitivity: int = 3,
+                           heat_sensitivity: int = 3, dust_status: str = "") -> RecommendationResult:
         # 1. Calculate target warmth score (Required CLO)
         # Base: 30C -> 0.2 (T-shirt), 0C -> 1.5 (Heavy)
         target_score = (30 - temp) * 0.05 + 0.1
         
         # 2. Adjust for sensitivity (1~5, 3 is normal)
-        sensitivity_offset = (sensitivity - 3) * 0.1
-        target_score += sensitivity_offset
+        # 추위를 잘 타면 선선한 날에 더 따뜻하게, 더위를 잘 타면 따뜻한 날에 더 시원하게.
+        if temp < 20:
+            target_score += (sensitivity - 3) * 0.1
+        else:
+            target_score -= (heat_sensitivity - 3) * 0.1
         
         # 3. Adjust for humidity & rain
         if humidity > 80: target_score += 0.05
@@ -44,14 +48,14 @@ class RecommendationService:
         current_score = 0.0
         
         # Pick top
-        for item in sorted(RecommendationService.ITEMS["top"], key=lambda x: abs(x["score"] - (target_score * 0.4)), reverse=True):
+        for item in sorted(RecommendationService.ITEMS["top"], key=lambda x: abs(x["score"] - (target_score * 0.4))):
             if item["min_temp"] <= temp <= item["max_temp"]:
                 recommended["top"] = item["name"]
                 current_score += item["score"]
                 break
         
         # Pick bottom
-        for item in sorted(RecommendationService.ITEMS["bottom"], key=lambda x: abs(x["score"] - (target_score * 0.3)), reverse=True):
+        for item in sorted(RecommendationService.ITEMS["bottom"], key=lambda x: abs(x["score"] - (target_score * 0.3))):
             if item["min_temp"] <= temp <= item["max_temp"]:
                 recommended["bottom"] = item["name"]
                 current_score += item["score"]
@@ -59,7 +63,7 @@ class RecommendationService:
                 
         # Pick outer if needed
         if target_score - current_score > 0.15:
-            for item in sorted(RecommendationService.ITEMS["outer"], key=lambda x: abs(x["score"] - (target_score - current_score)), reverse=True):
+            for item in sorted(RecommendationService.ITEMS["outer"], key=lambda x: abs(x["score"] - (target_score - current_score))):
                 if item["min_temp"] <= temp <= item["max_temp"]:
                     recommended["outer"] = item["name"]
                     current_score += item["score"]
@@ -73,6 +77,9 @@ class RecommendationService:
         if temp < 5:
             recommended["accessories"].append("목도리")
             tips.append("🧣 기온이 낮습니다. 목을 따뜻하게 보호하세요.")
+        if dust_status in ("나쁨", "매우나쁨"):
+            recommended["accessories"].append("마스크")
+            tips.append(f"😷 미세먼지가 {dust_status}입니다. 마스크를 챙기세요.")
             
         return RecommendationResult(
             outer=recommended["outer"],
